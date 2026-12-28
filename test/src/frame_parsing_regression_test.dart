@@ -12,11 +12,13 @@ void main() {
   test('parse position from package, dart, and file with line-only suffix', () {
     final package = _frame('package:foo/src/bar.dart:10');
     expect(package.packageName, 'foo');
-    expect(package.sourcePath, p.join('foo', 'src', 'bar.dart'));
+    // Package and dart locations are logical URI paths, not native file URIs.
+    // On Windows path joining may retain mixed separators from the URI.
+    expect(p.normalize(package.sourcePath), p.join('foo', 'src', 'bar.dart'));
     expect(package.lineNo, 10);
     expect(package.column, 0);
     final dart = _frame('dart:async/zone.dart:7');
-    expect(dart.sourcePath, p.join('async', 'zone.dart'));
+    expect(p.normalize(dart.sourcePath), p.join('async', 'zone.dart'));
     expect(dart.lineNo, 7);
     expect(dart.column, 0);
     final path = Platform.isWindows
@@ -31,7 +33,7 @@ void main() {
 
   test('package with colon in filename retains complete source path', () {
     final frame = _frame('package:foo/src/my:file.dart:10:5');
-    expect(frame.sourcePath, p.join('foo', 'src', 'my:file.dart'));
+    expect(p.normalize(frame.sourcePath), p.join('foo', 'src', 'my:file.dart'));
     expect(frame.packageName, 'foo');
     expect([frame.lineNo, frame.column], [10, 5]);
   });
@@ -75,7 +77,7 @@ void main() {
 
   test('oversized position fields do not crash parsing', () {
     final frame = _frame('package:foo/a.dart:999999999999999999999999:4');
-    expect(frame.sourcePath, p.join('foo', 'a.dart'));
+    expect(p.normalize(frame.sourcePath), p.join('foo', 'a.dart'));
     expect([frame.lineNo, frame.column], [0, 4]);
   });
 
