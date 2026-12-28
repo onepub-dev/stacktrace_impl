@@ -31,7 +31,7 @@ class StackTraceImpl implements core.StackTrace {
   })  : _skipFrames = skipFrames,
         _workingDirectory = workingDirectory {
     if (_stackTrace is StackTraceImpl) {
-      _frames = (_stackTrace as StackTraceImpl).frames;
+      _frames = List.of((_stackTrace as StackTraceImpl).frames);
     }
   }
 
