@@ -34,3 +34,13 @@ StacktraceImpl allows you to allocate a stack trace from within your own code.
 
 
 
+
+## Development and CI
+
+Run `dart pub upgrade`, `dart test` and `dart analyze` with the Dart SDK
+under test. CI runs those checks on Linux, macOS and Windows using the
+minimum SDK (2.18.0) and Dart 3.13.5. The historical checked-in lockfile
+contains development dependencies that cannot run on Dart 3; CI resolves
+within the existing package constraints for each SDK and retains the
+resulting lockfile as a build artifact. This does not change the library's
+SDK or dependency constraints.
