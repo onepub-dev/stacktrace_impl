@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Dart ${{ matrix.sdk }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15-intel, windows-2025]
+        sdk: ['2.18.0', '3.13.5']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+          architecture: x64
+      - name: Print SDK version
+        run: dart --version
+      # Resolve within pubspec constraints for each SDK. The historical
+      # library lockfile contains dev dependencies incompatible with Dart 3.
+      - name: Resolve dependencies
+        run: dart pub upgrade
+      - name: Record resolved dependencies
+        run: dart pub deps --style=compact
+      - name: Test
+        run: dart test --reporter expanded
+      - name: Analyze
+        run: dart analyze
+      - name: Preserve resolved lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependencies-${{ matrix.os }}-${{ matrix.sdk }}
+          path: pubspec.lock
+          retention-days: 7

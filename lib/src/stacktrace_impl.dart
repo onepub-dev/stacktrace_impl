@@ -31,11 +31,12 @@ class StackTraceImpl implements core.StackTrace {
   })  : _skipFrames = skipFrames,
         _workingDirectory = workingDirectory {
     if (_stackTrace is StackTraceImpl) {
-      _frames = (_stackTrace as StackTraceImpl).frames;
+      _frames = List.of((_stackTrace as StackTraceImpl).frames);
     }
   }
 
   static final _stackTraceRegex = RegExp(r'#[0-9]+[\s]+(.+) \(([^\s]+)\)');
+  static final _sourcePositionRegex = RegExp(r':(\d+)(?::(\d+))?$');
   final core.StackTrace _stackTrace;
 
   /// The working directory of the project (if provided)
@@ -133,63 +134,28 @@ class StackTraceImpl implements core.StackTrace {
         continue;
       }
 
-      // source is one of following formats
-      /// Linux
-      /// file:///.../package/filename.dart:line:column
-      ///
-      /// Windows
-      /// (file:///d:/a/dcli/dcli/bin/dcli_install.dart:line:column
-      ///
-      /// Package
-      /// package:/package/.path./filename.dart:line:column
-      ///
+      // Strip the position from the end first. A source URI may contain
+      // other colons, for example a Windows drive letter or a filename.
       final source = match.group(2)!;
-      final sourceParts = source.split(':');
-      ArgumentError.value(
-          sourceParts.length == 4,
-          'Stackframe source does not contain the expeted no of colons '
-          "'$source'");
-      var column = '0';
-      var lineNo = '0';
-      var sourcePath = sourceParts[1];
+      final position = _sourcePositionRegex.firstMatch(source);
+      final location =
+          position == null ? source : source.substring(0, position.start);
+      var sourcePath = location;
       var packageName = '';
+      var sourceType = FrameSourceType.other;
 
-      final sourceType = source.contains('file:')
-          ? FrameSourceType.file
-          : source.contains('package:')
-              ? FrameSourceType.package
-              : FrameSourceType.other;
-
-      if (sourceType == FrameSourceType.package) {
-        packageName = sourceParts[1];
-      } else if (sourceType == FrameSourceType.file) {
-        if (Platform.isWindows) {
-          switch (sourceParts.length) {
-            case 3:
-              sourcePath = _getWindowsPath(sourceParts);
-              break;
-            case 4:
-              sourcePath = _getWindowsPath(sourceParts);
-              lineNo = sourceParts[3];
-              break;
-            case 5:
-              sourcePath = _getWindowsPath(sourceParts);
-              lineNo = sourceParts[3];
-              column = sourceParts[4];
-              break;
-            default:
-              sourcePath = sourceParts.join(':');
-              break;
-          }
-        } else {
-          sourcePath = sourcePath.replaceAll('///', '/');
-          if (sourceParts.length > 2) {
-            lineNo = sourceParts[2];
-          }
-          if (sourceParts.length > 3) {
-            column = sourceParts[3];
-          }
-        }
+      if (location.startsWith('package:')) {
+        sourceType = FrameSourceType.package;
+        sourcePath = location.substring('package:'.length);
+        // Keep the existing package-relative sourcePath representation.
+        packageName = sourcePath
+            .split('/')
+            .firstWhere((segment) => segment.isNotEmpty, orElse: () => '');
+      } else if (location.startsWith('file:')) {
+        sourceType = FrameSourceType.file;
+        sourcePath = _filePath(location);
+      } else if (location.startsWith('dart:')) {
+        sourcePath = location.substring('dart:'.length);
       }
 
       // the actual contents of the line (sort of)
@@ -199,16 +165,14 @@ class StackTraceImpl implements core.StackTrace {
 
       /// closures don't have a sourcePath.
       sourcePath = sourcePath.replaceAll('<anonymous closure>', '()');
-      sourcePath = sourcePath.replaceAll('package:', '');
-      // sourcePath = sourcePath.replaceFirst('<package_name>', '/lib');
 
       frame = Stackframe(
         sourceType: sourceType,
         packageName: packageName,
         pathToSourceFile: dirname(sourcePath),
         sourceFilename: basename(sourcePath),
-        lineNo: int.parse(lineNo),
-        column: int.parse(column),
+        lineNo: int.tryParse(position?.group(1) ?? '') ?? 0,
+        column: int.tryParse(position?.group(2) ?? '') ?? 0,
         details: details,
       );
       stackFrames.add(frame);
@@ -216,10 +180,18 @@ class StackTraceImpl implements core.StackTrace {
     return stackFrames;
   }
 
-  String _getWindowsPath(List<String> sourceParts) {
-    final len = sourceParts[1].length;
-    return '${sourceParts[1].substring(len - 1)}'
-        ':${sourceParts[2]}';
+  String _filePath(String location) {
+    try {
+      // Handles URI escaping, Windows drives and UNC paths on Windows.
+      return Uri.parse(location).toFilePath(windows: Platform.isWindows);
+    } on FormatException {
+      // Preserve the location for diagnostics even if it is malformed.
+      return location;
+      // Uri.toFilePath documents UnsupportedError for unrepresentable paths.
+      // ignore: avoid_catching_errors
+    } on UnsupportedError {
+      return location;
+    }
   }
 
   /// merges two stack traces. Used when handling futures and you want
@@ -229,14 +201,12 @@ class StackTraceImpl implements core.StackTrace {
 
     final merged = StackTraceImpl.fromStackTrace(this);
 
-    var index = 0;
-    for (final frame in _microImpl.frames) {
-      // best we can do is exclude any files that are in the flutter src tree.
-      if (isExcludedSource(frame)) {
-        continue;
-      }
-      merged.frames.insert(index++, frame);
-    }
+    // Insert the retained frames once, preserving their order. Repeated
+    // front insertion shifts the remaining trace on every iteration.
+    merged.frames.insertAll(0, [
+      for (final frame in _microImpl.frames)
+        if (!isExcludedSource(frame)) frame,
+    ]);
     return merged;
   }
 }
