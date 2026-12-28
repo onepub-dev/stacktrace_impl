@@ -1,3 +1,11 @@
+# 2.4.0
+- Requires Dart 2.18 or later; explicitly supports Dart 3.
+- Parse package and Dart library frame positions and package names correctly (thanks to @Vermasaiyam, #1).
+- Merge traces without modifying the original trace (thanks to @Vermasaiyam, #2).
+- Preserve escaped file URIs, Windows and UNC paths, and source names containing colons. Handle malformed positions safely.
+- Improve frame parsing and large-trace merge performance.
+- Add CI on Linux, macOS and Windows using Dart 2.18.0 and 3.13.5.
+
 # 2.3.0
 - Changed default frames in format from 10 to 30
 
