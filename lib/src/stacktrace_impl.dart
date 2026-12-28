@@ -149,8 +149,8 @@ class StackTraceImpl implements core.StackTrace {
           sourceParts.length == 4,
           'Stackframe source does not contain the expeted no of colons '
           "'$source'");
-      var column = '0';
-      var lineNo = '0';
+      // every source type ends in :line or :line:column
+      final position = RegExp(r':(\d+)(?::(\d+))?$').firstMatch(source);
       var sourcePath = sourceParts[1];
       var packageName = '';
 
@@ -161,21 +161,14 @@ class StackTraceImpl implements core.StackTrace {
               : FrameSourceType.other;
 
       if (sourceType == FrameSourceType.package) {
-        packageName = sourceParts[1];
+        packageName = sourceParts[1].split('/').first;
       } else if (sourceType == FrameSourceType.file) {
         if (Platform.isWindows) {
           switch (sourceParts.length) {
             case 3:
-              sourcePath = _getWindowsPath(sourceParts);
-              break;
             case 4:
-              sourcePath = _getWindowsPath(sourceParts);
-              lineNo = sourceParts[3];
-              break;
             case 5:
               sourcePath = _getWindowsPath(sourceParts);
-              lineNo = sourceParts[3];
-              column = sourceParts[4];
               break;
             default:
               sourcePath = sourceParts.join(':');
@@ -183,12 +176,6 @@ class StackTraceImpl implements core.StackTrace {
           }
         } else {
           sourcePath = sourcePath.replaceAll('///', '/');
-          if (sourceParts.length > 2) {
-            lineNo = sourceParts[2];
-          }
-          if (sourceParts.length > 3) {
-            column = sourceParts[3];
-          }
         }
       }
 
@@ -207,8 +194,8 @@ class StackTraceImpl implements core.StackTrace {
         packageName: packageName,
         pathToSourceFile: dirname(sourcePath),
         sourceFilename: basename(sourcePath),
-        lineNo: int.parse(lineNo),
-        column: int.parse(column),
+        lineNo: int.parse(position?.group(1) ?? '0'),
+        column: int.parse(position?.group(2) ?? '0'),
         details: details,
       );
       stackFrames.add(frame);
